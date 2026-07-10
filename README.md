@@ -12,15 +12,17 @@ npm install -g toolkit-cli
 
 ## 命令
 
-### ip — 查询本机外网 IP
+### ip — 查询本机外网 IP 及归属地
 
 ```bash
-toolkit-cli ip           # 输出 IPv4 地址，如：1.2.3.4
+toolkit-cli ip           # 输出 IP 及归属地，如：1.2.3.4 中国 上海 中国电信
+toolkit-cli ip --no-geo  # 只输出 IP：1.2.3.4
 toolkit-cli ip --ipv6    # 查询 IPv6 地址
-toolkit-cli ip --json    # {"ip":"1.2.3.4","version":4,"source":"ipify"}
+toolkit-cli ip --json    # {"ip":"1.2.3.4","version":4,"source":"ipify","geo":{"country":"中国","region":"上海","city":"上海","isp":"中国电信","source":"ip-api"}}
 ```
 
-依次尝试 ipify、ip.sb、icanhazip 三个服务，单个服务超时 5 秒自动切换，全部失败时退出码为 1。
+IP 查询依次尝试 ipify、ip.sb、icanhazip，单个服务超时 5 秒自动切换，全部失败时退出码为 1。
+归属地依次尝试 ip-api.com（中文）、ipwho.is（英文），查询失败时自动降级为只输出 IP（不报错）；JSON 模式下归属地失败或 `--no-geo` 时省略 `geo` 字段。
 
 ## AI Agent 调用约定
 
