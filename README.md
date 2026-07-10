@@ -5,7 +5,7 @@
 ## 安装
 
 ```bash
-npm install -g toolkit-cli
+npm install -g @jason.bourne/toolkit-cli
 ```
 
 要求 Node.js >= 20。
