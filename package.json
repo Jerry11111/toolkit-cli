@@ -1,0 +1,36 @@
+{
+  "name": "toolkit-cli",
+  "version": "0.1.0",
+  "description": "日常效率 CLI 工具集，支持 AI Agent 调用（--json 结构化输出）",
+  "type": "module",
+  "bin": {
+    "toolkit-cli": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "cli",
+    "toolkit",
+    "ip"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "commander": "^15.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.1",
+    "tsup": "^8.5.1",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.10"
+  }
+}
