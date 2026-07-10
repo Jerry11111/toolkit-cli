@@ -1,6 +1,6 @@
-# 发版速查
+# npm 发布指南（速查）
 
-> 完整背景与踩坑记录见 [npm-publish.md](./npm-publish.md)
+> 首次发布的完整过程与踩坑记录见 [npm-first-publish-log.md](./npm-first-publish-log.md)
 
 ## 日常发版（三步）
 
