@@ -11,7 +11,7 @@
 ## 2. 行为定义
 
 ```
-toolkit-cli ip              # 218.82.90.223 中国 上海 电信
+toolkit-cli ip              # 218.82.90.223 中国 上海 中国电信
 toolkit-cli ip --no-geo     # 218.82.90.223（纯 IP，脚本友好）
 toolkit-cli ip --ipv6       # IPv6 同样支持归属地
 toolkit-cli ip --json       # 见下方 JSON 结构
