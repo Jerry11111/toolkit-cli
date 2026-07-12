@@ -14,6 +14,13 @@ describe('Windows 端口适配器', () => {
     expect(runner).toHaveBeenCalledTimes(2);
   });
 
+  it('查询权限错误不得被 SilentlyContinue 吞掉', async () => {
+    const runner = vi.fn().mockRejectedValue(new Error('拒绝访问'));
+    await expect(createWindowsPortAdapter(runner).findListeners(8080, 'tcp')).rejects.toThrow('拒绝访问');
+    const script = runner.mock.calls[0][1].at(-1) as string;
+    expect(script).toContain(`Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq 8080`);
+  });
+
   it('强制终止使用 Stop-Process -Force', async () => {
     const runner = vi.fn().mockResolvedValue({ stdout: '', stderr: '' });
     await createWindowsPortAdapter(runner).terminateProcess(42, true);

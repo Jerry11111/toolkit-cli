@@ -6,8 +6,8 @@ const baseArgs = ['-NoProfile', '-NonInteractive', '-Command'];
 
 function queryScript(port: number, protocol: PortProtocol): string {
   const source = protocol === 'tcp'
-    ? `Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue`
-    : `Get-NetUDPEndpoint -LocalPort ${port} -ErrorAction SilentlyContinue`;
+    ? `Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq ${port}`
+    : `Get-NetUDPEndpoint -ErrorAction Stop | Where-Object LocalPort -eq ${port}`;
   return `$items=@(${source}); @($items | ForEach-Object { $p=Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue; [pscustomobject]@{Protocol='${protocol}';Address=$_.LocalAddress;Port=$_.LocalPort;Pid=$_.OwningProcess;ProcessName=$p.ProcessName;Executable=$p.Path} }) | ConvertTo-Json -Compress`;
 }
 
