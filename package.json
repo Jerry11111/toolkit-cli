@@ -1,6 +1,6 @@
 {
   "name": "@jason.bourne/toolkit-cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "日常效率 CLI 工具集，支持 AI Agent 调用（--json 结构化输出）",
   "type": "module",
   "bin": {
