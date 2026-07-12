@@ -14,7 +14,7 @@
 ## 当前状态
 
 - v0.1.0 已完成首次 npm 发布（发布过程见 [npm-first-publish-log.md](./npm-first-publish-log.md)，发版流程见 [npm-publish-guide.md](./npm-publish-guide.md)）
-- 已实现的功能：`ip` 命令（外网 IP 查询 + 归属地 + 代理标注）
+- 已实现的功能：`ip` 命令（外网 IP 查询 + 归属地 + 代理标注）、`port` 命令（跨平台端口监听查询与进程终止）
 - 全局代理支持（`--proxy` / `--no-proxy` / 代理环境变量）
 
 ## 技术栈
@@ -36,11 +36,14 @@ toolkit-cli/
 ├── src/
 │   ├── index.ts          # 入口：注册全局选项与命令，preAction 钩子中初始化代理
 │   ├── commands/
-│   │   └── ip.ts         # ip 命令定义（选项解析、结果组装、输出）
+│   │   ├── ip.ts         # ip 命令定义（选项解析、结果组装、输出）
+│   │   └── port.ts       # port show/kill 命令与表格/JSON 输出
 │   ├── core/
 │   │   ├── ip.ts         # 外网 IP 查询（多服务降级：ipify → ip.sb → icanhazip）
 │   │   ├── geo.ts        # IP 归属地查询（多服务降级：ip-api → ipwho.is）
-│   │   └── proxy.ts      # 代理决策（explicit/env/direct 三态）与全局 dispatcher 设置
+│   │   ├── proxy.ts      # 代理决策（explicit/env/direct 三态）与全局 dispatcher 设置
+│   │   ├── port.ts       # 端口校验、终止编排与复查
+│   │   └── port-*.ts     # Windows/Linux/macOS 平台适配器
 │   └── utils/
 │       └── output.ts     # 统一输出：文本 / --json 结构化 / 错误处理
 ├── tests/                # vitest 单元测试（geo / ip / output / proxy）
@@ -74,6 +77,8 @@ toolkit-cli/
 - **归属地静默降级**：归属地是附加信息，查询失败不影响 IP 输出。
 - **代理三态模型**（`ProxyMode`）：`explicit`（`--proxy` 指定）→ `env`（读代理环境变量）→ `direct`（直连），决策函数纯函数化，`--check-proxy` 标注与实际请求使用同一决策逻辑，保证一致。
 - **AI 友好输出**：`printResult` 统一处理文本 / JSON 双通道，`--json` 下错误也以结构化形式输出并置非零退出码。
+- **跨平台端口适配**：Windows 使用 PowerShell、Linux 使用 `ss`、macOS 使用 `lsof`，统一转换为监听记录；外部命令通过参数数组调用，不经过 shell 拼接。
+- **安全终止与复查**：默认正常终止，只有 `--force` 才强制终止；同一 PID 去重，并在终止后轮询确认端口已释放。
 
 ## 常用命令
 
