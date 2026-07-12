@@ -2,6 +2,7 @@ import { Command } from 'commander';
 import { registerIpCommand } from './commands/ip';
 import { resolveProxyMode, setupProxy } from './core/proxy';
 import { printError } from './utils/output';
+import { registerPortCommand } from './commands/port';
 
 const program = new Command();
 
@@ -25,5 +26,6 @@ program.hook('preAction', (thisCommand, actionCommand) => {
 });
 
 registerIpCommand(program);
+registerPortCommand(program);
 
 program.parseAsync();
