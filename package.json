@@ -10,11 +10,13 @@
     "dist"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22.19.0"
   },
   "scripts": {
     "build": "tsup",
-    "test": "vitest run",
+    "test": "vitest run --exclude tests/diagnostics/subprocess.test.ts",
+    "test:cli": "npm run build && vitest run tests/diagnostics/subprocess.test.ts",
+    "test:mysql": "node scripts/test-mysql.mjs",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build"
   },
@@ -26,6 +28,8 @@
   "license": "MIT",
   "dependencies": {
     "commander": "^15.0.0",
+    "mysql2": "^3.26.6",
+    "node-sql-parser": "^5.4.0",
     "undici": "^8.7.0"
   },
   "devDependencies": {

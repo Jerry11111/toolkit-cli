@@ -1,0 +1,3 @@
+INFO service started
+INFO order=O-1001 event=payment status=PAID
+INFO order=O-1001 event=completed

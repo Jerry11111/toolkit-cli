@@ -1,0 +1,6 @@
+{
+  "assertions": [
+    { "path": "/body/data/orderId", "op": "eq", "value": "O-1001" },
+    { "path": "/body/data/status", "op": "eq", "value": "PAID" }
+  ]
+}
