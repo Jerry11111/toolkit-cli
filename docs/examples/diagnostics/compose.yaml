@@ -1,0 +1,17 @@
+services:
+  mysql:
+    image: mysql:8.0
+    ports:
+      - "127.0.0.1::3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: "${TOOLKIT_FIXTURE_ROOT_PASSWORD:?set fixture root password}"
+      MYSQL_DATABASE: orders_test
+      MYSQL_USER: orders_ro
+      MYSQL_PASSWORD: "${TOOLKIT_MYSQL_PASSWORD:?set fixture readonly password}"
+    volumes:
+      - ./mysql-init.sql:/docker-entrypoint-initdb.d/01-orders.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

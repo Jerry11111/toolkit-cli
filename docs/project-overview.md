@@ -1,5 +1,10 @@
 # 项目概览与技术栈
 
+> 正式入口 `toolkit-cli` 提供 ip、http、logs、mysql。
+> 运行时依赖实际要求 Node >=22.19.0；下文历史技术栈中的 Node20 为原记录。
+> 唯一入口 `src/index.ts`，CLI 工厂 `src/cli.ts`，诊断命令/核心/公共工具位于 `src/diagnostics/commands`、`core`、`shared`，IP沿用原实现。
+> 使用与隔离验收见 [诊断示例](examples/diagnostics/README.md)，依赖 mysql2/node-sql-parser，单入口构建到 dist/index.js。
+
 > 更新日期：2026-07-11
 
 ## 项目简介
