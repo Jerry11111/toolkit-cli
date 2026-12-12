@@ -1,0 +1,238 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-12",
+  "entry": "toolkit-cli",
+  "artifact": "dist/index.js",
+  "mysql": {
+    "version": "8.0.46",
+    "host": "127.0.0.1",
+    "port": 63030,
+    "tls": "fixture CA verified"
+  },
+  "positive": {
+    "http": {
+      "exitCode": 0,
+      "result": {
+        "schemaVersion": 1,
+        "command": "http",
+        "ok": true,
+        "data": {
+          "status": 200,
+          "headers": {
+            "connection": "keep-alive",
+            "content-type": "application/json",
+            "date": "Sat, 12 Dec 2026 13:01:06 GMT",
+            "keep-alive": "timeout=5",
+            "transfer-encoding": "chunked"
+          },
+          "body": {
+            "data": {
+              "orderId": "O-1001",
+              "status": "PAID"
+            }
+          }
+        },
+        "assertions": [
+          {
+            "path": "/status",
+            "op": "eq",
+            "passed": true
+          },
+          {
+            "path": "/body/data/orderId",
+            "op": "eq",
+            "passed": true
+          },
+          {
+            "path": "/body/data/status",
+            "op": "eq",
+            "passed": true
+          }
+        ]
+      }
+    },
+    "logs": {
+      "exitCode": 0,
+      "result": {
+        "schemaVersion": 1,
+        "command": "logs",
+        "ok": true,
+        "data": {
+          "matches": [
+            {
+              "line": 1,
+              "text": "INFO order=O-1001 status=PAID"
+            }
+          ],
+          "matchCount": 1,
+          "scannedBytes": 30
+        },
+        "assertions": [
+          {
+            "path": "/matchCount",
+            "op": "gte",
+            "passed": true
+          }
+        ]
+      }
+    },
+    "mysql": {
+      "exitCode": 0,
+      "result": {
+        "schemaVersion": 1,
+        "command": "mysql",
+        "ok": true,
+        "data": {
+          "columns": [
+            "order_no",
+            "status"
+          ],
+          "rows": [
+            {
+              "order_no": "O-1001",
+              "status": "PAID"
+            }
+          ],
+          "rowCount": 1
+        },
+        "assertions": [
+          {
+            "path": "/rowCount",
+            "op": "eq",
+            "passed": true
+          },
+          {
+            "path": "/rows/0/status",
+            "op": "eq",
+            "passed": true
+          }
+        ]
+      }
+    }
+  },
+  "negative": {
+    "http": {
+      "exitCode": 3,
+      "result": {
+        "schemaVersion": 1,
+        "command": "http",
+        "ok": false,
+        "data": {
+          "status": 200,
+          "headers": {
+            "connection": "keep-alive",
+            "content-type": "application/json",
+            "date": "Sat, 12 Dec 2026 13:01:54 GMT",
+            "keep-alive": "timeout=5",
+            "transfer-encoding": "chunked"
+          },
+          "body": {
+            "data": {
+              "orderId": "O-1001",
+              "status": "PAID"
+            }
+          }
+        },
+        "assertions": [
+          {
+            "path": "/status",
+            "op": "eq",
+            "passed": false
+          }
+        ]
+      },
+      "error": {
+        "error": "结果不符合断言",
+        "code": "ASSERTION_FAILED"
+      }
+    },
+    "logs": {
+      "exitCode": 3,
+      "result": {
+        "schemaVersion": 1,
+        "command": "logs",
+        "ok": false,
+        "data": {
+          "matches": [],
+          "matchCount": 0,
+          "scannedBytes": 60
+        },
+        "assertions": [
+          {
+            "path": "/matchCount",
+            "op": "gte",
+            "passed": false
+          }
+        ]
+      },
+      "error": {
+        "error": "结果不符合断言",
+        "code": "ASSERTION_FAILED"
+      }
+    },
+    "mysql": {
+      "exitCode": 3,
+      "result": {
+        "schemaVersion": 1,
+        "command": "mysql",
+        "ok": false,
+        "data": {
+          "columns": [
+            "order_no",
+            "status"
+          ],
+          "rows": [
+            {
+              "order_no": "O-1002",
+              "status": "UNPAID"
+            }
+          ],
+          "rowCount": 1
+        },
+        "assertions": [
+          {
+            "path": "/rowCount",
+            "op": "eq",
+            "passed": true
+          },
+          {
+            "path": "/rows/0/status",
+            "op": "eq",
+            "passed": false
+          }
+        ]
+      },
+      "error": {
+        "error": "结果不符合断言",
+        "code": "ASSERTION_FAILED"
+      }
+    }
+  },
+  "verification": {
+    "sourceTests": {
+      "passed": 103,
+      "skipped": 0
+    },
+    "artifactTests": {
+      "passed": 6
+    },
+    "mysqlIntegration": {
+      "passed": 2
+    },
+    "typecheck": "passed",
+    "build": "passed",
+    "packageFiles": [
+      "README.md",
+      "dist/index.js",
+      "package.json"
+    ]
+  },
+  "cleanup": {
+    "taskContainerRemoved": true,
+    "dockerDesktopLeftRunning": true,
+    "taskVolumesRemoved": true,
+    "httpServiceStopped": true,
+    "originalContainersPreserved": 29,
+    "originalVolumesPreserved": 23
+  }
+}

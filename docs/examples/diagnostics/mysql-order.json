@@ -1,0 +1,6 @@
+{
+  "assertions": [
+    { "path": "/rowCount", "op": "eq", "value": 1 },
+    { "path": "/rows/0/status", "op": "eq", "value": "PAID" }
+  ]
+}

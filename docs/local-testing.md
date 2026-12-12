@@ -1,5 +1,9 @@
 # 本地功能测试
 
+正式 `toolkit-cli` 的 HTTP/日志/MySQL 使用及隔离验收见 [诊断示例](examples/diagnostics/README.md)。运行时实际最低要求 Node >=22.19.0。
+`npm test` 检查源码行为；`npm run test:cli` 先构建再运行正式入口的四命令子进程验收。
+`npm run test:mysql` 必须配置独立测试库，无配置将失败；不连接共享数据库。
+
 真实运行 CLI 验证功能的三种方式（区别于 `npm test` 单元测试）。
 
 ## 方式一：全局命令（推荐）

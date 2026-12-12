@@ -8,7 +8,7 @@
 npm install -g @jason.bourne/toolkit-cli
 ```
 
-要求 Node.js >= 20。
+要求 Node.js >= 22.19.0（现有 commander 15 / undici 8 的实际依赖下限）。
 
 ## 命令
 
@@ -42,6 +42,23 @@ toolkit-cli ip --check-proxy --json           # JSON 增加 proxy 字段：{"use
 - stdout 只输出结果数据；错误与提示输出到 stderr
 - 成功退出码 0，失败退出码 1
 - 加 `--json` 后 stdout 保证可被直接 `JSON.parse`；失败时 stderr 为 `{"error":"..."}`
+
+## 诊断命令
+
+`toolkit-cli` 同时提供 `ip`、`http`、`logs`、`mysql`。三个诊断命令相互独立：
+
+```powershell
+toolkit-cli http --url 'http://127.0.0.1:8080/orders/O-1001' --assert-file ./docs/examples/diagnostics/http-order.json --json
+toolkit-cli logs --file ./docs/examples/diagnostics/orders.log --contains 'O-1001' --min-matches 1 --json
+toolkit-cli mysql --config ./mysql-readonly.json --sql-file ./docs/examples/diagnostics/order.sql --params-file ./docs/examples/diagnostics/order-params.json --assert-file ./docs/examples/diagnostics/mysql-order.json --json
+```
+
+每条命令后人工检查 `$LASTEXITCODE` 并传递订单号；没有自动编排或重试。
+诊断命令退出码：0 通过、1 执行失败、2 参数或 SQL 策略无效、3 断言失败、130 中断；`ip` 保留成功0、失败1。
+`--json` 成功/断言失败在 stdout 返回单个结果对象，执行失败 stdout 为空，错误始终在 stderr。
+根代理选项用于 IP/HTTP，HTTP 命令本地选项优先；日志/MySQL 不初始化 HTTP 代理。
+
+详细输入边界、断言格式、订单样例和隔离 MySQL 环境见 [诊断命令使用与验收](docs/examples/diagnostics/README.md)。
 
 ## License
 
