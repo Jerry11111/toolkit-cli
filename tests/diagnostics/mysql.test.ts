@@ -92,7 +92,15 @@ async function fixture(
   };
 }
 it('执行只读事务、参数绑定并最终 rollback 和关闭', async () => {
-  const result = await queryMysql(await fixture());
+  const result = await queryMysql({
+    host: '127.0.0.1',
+    port: '3307',
+    database: 'orders_test',
+    user: 'orders_ro',
+    passwordEnv: 'TOOLKIT_MYSQL_TEST_PASSWORD',
+    sql: 'SELECT order_no,status FROM orders WHERE order_no=?',
+    params: JSON.stringify(["x' OR 1=1 --"]),
+  });
   expect(result).toEqual({
     columns: ['order_no', 'status'],
     rows: [{ order_no: 'O-1001', status: 'PAID' }],
@@ -103,6 +111,12 @@ it('执行只读事务、参数绑定并最终 rollback 和关闭', async () => 
   expect(state.calls.at(-1)).toBe('end');
   expect(state.values).toEqual(["x' OR 1=1 --"]);
   expect(state.options).toMatchObject({
+    host: '127.0.0.1',
+    port: 3307,
+    database: 'orders_test',
+    user: 'orders_ro',
+    password: 'SECRET',
+    ssl: { rejectUnauthorized: true },
     multipleStatements: false,
     rowsAsArray: true,
     supportBigNumbers: true,

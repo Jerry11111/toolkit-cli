@@ -3,9 +3,6 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { createServer as createTcpServer, type Socket } from 'node:net';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 function cli(
   args: string[],
@@ -88,22 +85,7 @@ it('远端保持半开连接时，超时 CLI 仍必须结束进程', async () =>
     sockets.push(socket),
   );
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  const dir = await mkdtemp(join(tmpdir(), 'toolkit-diagnostics-halfopen-'));
   try {
-    const config = join(dir, 'config.json'),
-      sqlFile = join(dir, 'q.sql');
-    await writeFile(
-      config,
-      JSON.stringify({
-        host: '127.0.0.1',
-        port: (server.address() as { port: number }).port,
-        database: 'test',
-        user: 'ro',
-        passwordEnv: 'TOOLKIT_DIAGNOSTICS_HANG_PASSWORD',
-        tls: false,
-      }),
-    );
-    await writeFile(sqlFile, 'SELECT id FROM orders');
     const result = await new Promise<{
       code: number | null;
       stderr: string;
@@ -114,10 +96,13 @@ it('远端保持半开连接时，超时 CLI 仍必须结束进程', async () =>
         [
           resolve('dist/index.js'),
           'mysql',
-          '--config',
-          config,
-          '--sql-file',
-          sqlFile,
+          '--host', '127.0.0.1',
+          '--port', String((server.address() as { port: number }).port),
+          '--database', 'test',
+          '--user', 'ro',
+          '--password-env', 'TOOLKIT_DIAGNOSTICS_HANG_PASSWORD',
+          '--no-tls',
+          '--sql', 'SELECT id FROM orders',
           '--timeout-ms',
           '50',
           '--json',
@@ -146,7 +131,6 @@ it('远端保持半开连接时，超时 CLI 仍必须结束进程', async () =>
   } finally {
     for (const socket of sockets) socket.destroy();
     await new Promise<void>((r) => server.close(() => r()));
-    await rm(dir, { recursive: true, force: true });
   }
 });
 it('构建产物日志命中/未命中/缺参具有机器可读契约', async () => {
@@ -170,17 +154,17 @@ it('构建产物日志命中/未命中/缺参具有机器可读契约', async ()
     'absent',
     '--json',
   ]);
-  expect(no.code).toBe(3);
-  expect(JSON.parse(no.out).ok).toBe(false);
-  expect(JSON.parse(no.err).code).toBe('ASSERTION_FAILED');
+  expect(no.code).toBe(0);
+  expect(JSON.parse(no.out).data.matchCount).toBe(0);
+  expect(no.err).toBe('');
   const invalid = await cli(['http', '--json']);
   expect(invalid.code).toBe(2);
   expect(invalid.out).toBe('');
   expect(JSON.parse(invalid.err).code).toBe('INVALID_ARGUMENT');
 });
-it('构建产物 HTTP 使用订单断言，失败状态有完整 JSON', async () => {
+it('构建产物 HTTP 直接返回响应状态和正文', async () => {
   const server = createServer((_req, res) => {
-    res.setHeader('content-type', 'application/json');
+    res.writeHead(500, { 'content-type': 'application/json' });
     res.end('{"data":{"orderId":"O-1001","status":"PAID"}}');
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -191,23 +175,12 @@ it('构建产物 HTTP 使用订单断言，失败状态有完整 JSON', async ()
       '--url',
       url,
       '--no-proxy',
-      '--assert-file',
-      resolve('docs/examples/diagnostics/http-order.json'),
       '--json',
     ]);
     expect(yes.code).toBe(0);
     expect(JSON.parse(yes.out).data.body.data.orderId).toBe('O-1001');
-    const no = await cli([
-      'http',
-      '--url',
-      url,
-      '--no-proxy',
-      '--expect-status',
-      '201',
-      '--json',
-    ]);
-    expect(no.code).toBe(3);
-    expect(JSON.parse(no.err).code).toBe('ASSERTION_FAILED');
+    expect(JSON.parse(yes.out).data.status).toBe(500);
+    expect(yes.err).toBe('');
   } finally {
     server.closeAllConnections();
     await new Promise<void>((r) => server.close(() => r()));

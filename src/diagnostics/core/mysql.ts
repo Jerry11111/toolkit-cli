@@ -10,13 +10,26 @@ import { readBoundedFile, readJsonFile, decodeUtf8 } from '../shared/files';
 import { CONFIG_BYTES, RESULT_BYTES, positiveInteger } from '../shared/limits';
 import { validateSql } from './sql-policy';
 
-export interface MysqlOptions {
+interface MysqlFileOptions {
   config: string;
   sqlFile: string;
   paramsFile?: string;
+}
+interface MysqlDirectOptions {
+  host: string;
+  port?: unknown;
+  database: string;
+  user: string;
+  passwordEnv: string;
+  tls?: boolean;
+  caFile?: string;
+  sql: string;
+  params?: string;
+}
+export type MysqlOptions = (MysqlFileOptions | MysqlDirectOptions) & {
   timeoutMs?: unknown;
   maxRows?: unknown;
-}
+};
 function destroyConnection(connection?: Connection): void {
   if (!connection) return;
   connection.destroy();
@@ -27,11 +40,24 @@ function destroyConnection(connection?: Connection): void {
   ).stream?.destroy();
 }
 async function connectionOptions(
-  path: string,
+  options: MysqlOptions,
   timeout: number,
 ): Promise<ConnectionOptions> {
-  const config = await readJsonFile(path);
-  fields(config, ['host', 'port', 'database', 'user', 'passwordEnv', 'tls']);
+  let config: Record<string, unknown>;
+  let base = process.cwd();
+  if ('config' in options) {
+    const raw = await readJsonFile(options.config);
+    fields(raw, ['host', 'port', 'database', 'user', 'passwordEnv', 'tls']);
+    config = raw;
+    base = dirname(resolve(options.config));
+  } else {
+    if (options.tls === false && options.caFile !== undefined)
+      invalid('关闭 MySQL TLS 时不能指定 CA');
+    const tls = options.caFile === undefined
+      ? options.tls
+      : { caFile: options.caFile };
+    config = { ...options, tls };
+  }
   for (const key of ['host', 'database', 'user', 'passwordEnv'])
     if (typeof config[key] !== 'string' || !config[key])
       invalid('MySQL 连接配置无效');
@@ -44,14 +70,14 @@ async function connectionOptions(
     if (!['127.0.0.1', '::1', 'localhost'].includes(host))
       invalid('仅本机测试可关闭 MySQL TLS');
     ssl = undefined;
-  } else if (config.tls !== undefined) {
+  } else if (config.tls !== undefined && config.tls !== true) {
     fields(config.tls, ['caFile']);
     if (typeof config.tls.caFile !== 'string' || !config.tls.caFile)
       invalid('MySQL CA 配置无效');
     ssl = {
       rejectUnauthorized: true,
       ca: await readBoundedFile(
-        resolve(dirname(path), config.tls.caFile),
+        resolve(base, config.tls.caFile),
         CONFIG_BYTES,
       ),
     };
@@ -77,13 +103,29 @@ export async function queryMysql(options: MysqlOptions, signal?: AbortSignal) {
   const maxRows = positiveInteger(options.maxRows, 100, 1000);
   const timeoutMs = positiveInteger(options.timeoutMs, 10000, 60000);
   checkAbort(signal);
-  const config = await connectionOptions(options.config, timeoutMs);
-  const source = decodeUtf8(
-    await readBoundedFile(options.sqlFile, CONFIG_BYTES, signal),
-  );
-  const params = options.paramsFile
-    ? await readJsonFile(options.paramsFile)
-    : [];
+  const config = await connectionOptions(options, timeoutMs);
+  let source: string;
+  let params: unknown = [];
+  if ('config' in options) {
+    source = decodeUtf8(
+      await readBoundedFile(options.sqlFile, CONFIG_BYTES, signal),
+    );
+    if (options.paramsFile) params = await readJsonFile(options.paramsFile);
+  } else {
+    source = options.sql;
+    if (
+      Buffer.byteLength(source) > CONFIG_BYTES ||
+      Buffer.byteLength(options.params ?? '') > CONFIG_BYTES
+    )
+      invalid('SQL 或参数超出大小上限');
+    if (options.params !== undefined) {
+      try {
+        params = JSON.parse(options.params);
+      } catch {
+        invalid('SQL 参数必须为有效 JSON');
+      }
+    }
+  }
   if (!Array.isArray(params)) invalid('SQL 参数必须为 JSON 数组');
   const query = validateSql(source, params, maxRows);
   const timer = deadline(timeoutMs, signal);

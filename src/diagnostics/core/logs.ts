@@ -6,7 +6,6 @@ export interface LogsOptions {
   contains: string;
   maxResults?: unknown;
   maxBytes?: unknown;
-  minMatches?: unknown;
   timeoutMs?: unknown;
 }
 export async function queryLogs(options: LogsOptions, signal?: AbortSignal) {
@@ -18,7 +17,6 @@ export async function queryLogs(options: LogsOptions, signal?: AbortSignal) {
     invalid('日志条件必须是非空单行字面量');
   const maxResults = positiveInteger(options.maxResults, 100, 1000);
   const maxBytes = positiveInteger(options.maxBytes, 10485760, 104857600);
-  positiveInteger(options.minMatches, 1, 1000, true);
   const timer = deadline(
     positiveInteger(options.timeoutMs, 10000, 60000),
     signal,

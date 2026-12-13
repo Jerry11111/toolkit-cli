@@ -18,7 +18,8 @@ export interface HttpOptions {
   bodyFile?: string;
   timeoutMs?: unknown;
   proxy?: string | false;
-  expectStatus?: unknown;
+  header?: string[];
+  body?: string;
 }
 export interface HttpResult {
   status: number;
@@ -54,13 +55,12 @@ export async function requestHttp(
     )
   )
     invalid('HTTP 方法无效');
-  if (options.bodyFile && ['GET', 'HEAD'].includes(method))
+  if (
+    (options.body !== undefined || options.bodyFile) &&
+    ['GET', 'HEAD'].includes(method)
+  )
     invalid('GET/HEAD 不接受正文');
   const timeoutMs = positiveInteger(options.timeoutMs, 10000, 60000);
-  if (options.expectStatus !== undefined) {
-    const n = positiveInteger(options.expectStatus, 200, 599);
-    if (n < 100) invalid('HTTP 状态码无效');
-  }
   let mode;
   try {
     mode = resolveProxyMode(options.proxy);
@@ -83,43 +83,58 @@ export async function requestHttp(
     }
   }
   const headers: Record<string, string> = Object.create(null);
+  let entries: [string, unknown][] = [];
   if (options.headersFile) {
     const raw = await readJsonFile(options.headersFile);
     if (!object(raw)) invalid('HTTP 头文件无效');
-    for (const [name, entry] of Object.entries(raw)) {
-      let value: unknown = entry;
-      if (object(entry)) {
-        fields(entry, ['env']);
-        if (
-          typeof entry.env !== 'string' ||
-          !entry.env ||
-          process.env[entry.env] === undefined
-        )
-          invalid('HTTP 头环境变量未定义');
-        value = process.env[entry.env];
-      }
-      if (
-        !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) ||
-        typeof value !== 'string' ||
-        /[^\t\x20-\x7e\x80-\xff]/.test(value)
-      )
-        invalid('HTTP 头无效');
-      if (
-        [
-          'host',
-          'content-length',
-          'transfer-encoding',
-          'connection',
-          'proxy-authorization',
-        ].includes(name.toLowerCase())
-      )
-        invalid('不允许覆盖传输控制头');
-      headers[name.toLowerCase()] = value;
-    }
+    entries = Object.entries(raw);
   }
-  const body = options.bodyFile
-    ? await readBoundedFile(options.bodyFile, 1048576, signal)
-    : undefined;
+  for (const header of options.header ?? []) {
+    const separator = header.indexOf(':');
+    if (separator < 1) invalid('HTTP 头必须使用名称:值格式');
+    entries.push([
+      header.slice(0, separator),
+      header.slice(separator + 1).replace(/^[ \t]+/, ''),
+    ]);
+  }
+  for (const [name, entry] of entries) {
+    let value: unknown = entry;
+    if (object(entry)) {
+      fields(entry, ['env']);
+      if (
+        typeof entry.env !== 'string' ||
+        !entry.env ||
+        process.env[entry.env] === undefined
+      )
+        invalid('HTTP 头环境变量未定义');
+      value = process.env[entry.env];
+    }
+    if (
+      !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) ||
+      typeof value !== 'string' ||
+      /[^\t\x20-\x7e\x80-\xff]/.test(value)
+    )
+      invalid('HTTP 头无效');
+    if (
+      [
+        'host',
+        'content-length',
+        'transfer-encoding',
+        'connection',
+        'proxy-authorization',
+      ].includes(name.toLowerCase())
+    )
+      invalid('不允许覆盖传输控制头');
+    headers[name.toLowerCase()] = value;
+  }
+  let body: Buffer | undefined;
+  if (options.bodyFile) {
+    body = await readBoundedFile(options.bodyFile, 1048576, signal);
+  } else if (options.body !== undefined) {
+    if (Buffer.byteLength(options.body) > 1048576)
+      invalid('HTTP 请求正文超出大小上限');
+    body = Buffer.from(options.body);
+  }
   const timer = deadline(timeoutMs, signal);
   let dispatcher: Dispatcher | undefined;
   try {
@@ -150,9 +165,9 @@ export async function requestHttp(
     }
     checkAbort(timer.signal);
     const text = decodeUtf8(Buffer.concat(chunks));
-    let parsed: unknown = method === 'HEAD' ? null : text;
+    let parsed: unknown = response.body === null ? null : text;
     if (
-      method !== 'HEAD' &&
+      response.body !== null &&
       /(?:^|\/)json(?:\s*;|$)|\+json(?:\s*;|$)/i.test(
         response.headers.get('content-type') ?? '',
       )

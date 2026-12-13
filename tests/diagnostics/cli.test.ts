@@ -79,7 +79,7 @@ it.each([
   expect(out).not.toHaveBeenCalled();
   expect(JSON.parse(err.mock.calls[0][0]).code).toBe('INVALID_ARGUMENT');
 });
-it('日志 0/3/1 分别区分命中、断言失败和文件失败', async () => {
+it('日志命中和零匹配返回 0，文件读取失败返回 1', async () => {
   const d = await mkdtemp(join(tmpdir(), 'toolkit-diagnostics-cli-'));
   dirs.push(d);
   const file = join(d, 'orders.log');
@@ -91,21 +91,9 @@ it('日志 0/3/1 分别区分命中、断言失败和文件失败', async () => 
   expect(JSON.parse(out.mock.calls.at(-1)![0]).data.matchCount).toBe(1);
   expect(
     await runCli(['logs', '--file', file, '--contains', 'absent', '--json']),
-  ).toBe(3);
-  expect(JSON.parse(out.mock.calls.at(-1)![0]).ok).toBe(false);
-  expect(JSON.parse(err.mock.calls.at(-1)![0]).code).toBe('ASSERTION_FAILED');
-  expect(
-    await runCli([
-      'logs',
-      '--file',
-      file,
-      '--contains',
-      'absent',
-      '--min-matches',
-      '0',
-      '--json',
-    ]),
   ).toBe(0);
+  expect(JSON.parse(out.mock.calls.at(-1)![0]).data.matchCount).toBe(0);
+  expect(err).not.toHaveBeenCalled();
   out.mockClear();
   expect(
     await runCli([
@@ -119,65 +107,41 @@ it('日志 0/3/1 分别区分命中、断言失败和文件失败', async () => 
   ).toBe(1);
   expect(out).not.toHaveBeenCalled();
 });
-it('业务断言和状态验证可独立失败，非法断言不发请求', async () => {
-  const d = await mkdtemp(join(tmpdir(), 'toolkit-diagnostics-cli-'));
-  dirs.push(d);
-  const assertions = join(d, 'assert.json');
-  let count = 0;
-  const server = createServer((_req, res) => {
-    count++;
-    res.setHeader('content-type', 'application/json');
-    res.end('{"data":{"status":"UNPAID"}}');
+it('HTTP accepts inline query, headers and body and returns error statuses as data', async () => {
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk);
+    res.writeHead(req.url === '/empty' ? 204 : 404, {
+      'content-type': 'application/json',
+    });
+    res.end(JSON.stringify({
+      method: req.method,
+      url: req.url,
+      trace: req.headers['x-trace'],
+      body: Buffer.concat(chunks).toString(),
+    }));
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const { out } = capture();
+  const { out, err } = capture();
   try {
-    await writeFile(
-      assertions,
-      JSON.stringify({
-        assertions: [{ path: '/body/data/status', op: 'eq', value: 'PAID' }],
-      }),
-    );
-    expect(
-      await runCli([
-        'http',
-        '--url',
-        url,
-        '--no-proxy',
-        '--assert-file',
-        assertions,
-        '--json',
-      ]),
-    ).toBe(3);
-    expect(JSON.parse(out.mock.calls.at(-1)![0]).data.body.data.status).toBe(
-      'UNPAID',
-    );
-    expect(
-      await runCli([
-        'http',
-        '--url',
-        url,
-        '--no-proxy',
-        '--expect-status',
-        '201',
-        '--json',
-      ]),
-    ).toBe(3);
-    await writeFile(assertions, '{"assertions":[]}');
-    const before = count;
-    expect(
-      await runCli([
-        'http',
-        '--url',
-        url,
-        '--no-proxy',
-        '--assert-file',
-        assertions,
-        '--json',
-      ]),
-    ).toBe(2);
-    expect(count).toBe(before);
+    const body = '{"orderId":"O-1001"}';
+    expect(await runCli([
+      'http', '--url', `${url}/orders?limit=1`, '--no-proxy',
+      '--method', 'POST', '--header', 'Content-Type: application/json',
+      '--header', 'X-Trace: one', '--body', body, '--json',
+    ])).toBe(0);
+    expect(JSON.parse(out.mock.calls.at(-1)![0]).data).toMatchObject({
+      status: 404,
+      body: { method: 'POST', url: '/orders?limit=1', trace: 'one', body },
+    });
+    expect(await runCli([
+      'http', '--url', `${url}/empty`, '--no-proxy', '--json',
+    ])).toBe(0);
+    expect(JSON.parse(out.mock.calls.at(-1)![0]).data).toMatchObject({
+      status: 204, body: null,
+    });
+    expect(err).not.toHaveBeenCalled();
   } finally {
     server.closeAllConnections();
     await new Promise<void>((r) => server.close(() => r()));

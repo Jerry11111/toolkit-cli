@@ -50,40 +50,32 @@ toolkit-cli port kill 8080 --protocol udp --json
 
 支持 Windows、Linux 和 macOS。Windows 使用 PowerShell 网络命令；Linux 需要 `ss`（通常由 `iproute2` 提供）；macOS 需要 `lsof`。查看其他用户或终止受保护进程可能需要管理员/root 权限，工具不会自动提权。UDP 结果表示绑定该本地端口的端点。
 
-### http — HTTP 请求及业务断言
+### http — HTTP 请求
 
 ```bash
-toolkit-cli http --url http://127.0.0.1:8080/health --no-proxy
-toolkit-cli http --url http://127.0.0.1:8080/orders/O-1001 --expect-status 200 --assert-file ./docs/examples/diagnostics/http-order.json --json
-toolkit-cli http --url http://127.0.0.1:8080/orders --method POST --headers-file ./headers.json --body-file ./body.json --json
+toolkit-cli http --url 'http://127.0.0.1:8080/orders?limit=5' --no-proxy --json
+toolkit-cli http --url http://127.0.0.1:8080/orders --method POST --header 'Content-Type: application/json' --body '{"orderId":"O-1001"}' --json
 ```
 
-必填 `--url`，仅支持 HTTP/HTTPS；`--method` 默认 GET。默认检查响应状态为 2xx，可用 `--expect-status` 指定单个状态码，或用 `--assert-file` 检查响应业务字段。`--headers-file` 读取 JSON 请求头，`--body-file` 读取请求正文（GET/HEAD 不允许正文）。不自动重试或跟随重定向。
-
-支持 `--proxy`、`--no-proxy`、`--timeout-ms` 和 `--json`；超时默认 10000 毫秒，上限 60000 毫秒。
+`--url` 必填，`--method` 默认 GET。`--header` 可重复传入，`--body` 直接接收正文，GET 和 HEAD 禁止正文。返回状态码、响应头和正文，完整收到 4xx 或 5xx 响应时也返回 0。不自动重试或跟随重定向。
 
 ### logs — 只读查询本机日志
 
 ```bash
-toolkit-cli logs --file ./docs/examples/diagnostics/orders.log --contains O-1001
-toolkit-cli logs --file ./docs/examples/diagnostics/orders.log --contains O-1001 --min-matches 1 --json
-toolkit-cli logs --file ./app.log --contains ERROR --min-matches 0 --max-results 50 --json
+toolkit-cli logs --file ./docs/examples/diagnostics/orders.log --contains O-1001 --json
 ```
 
-必填 `--file` 和 `--contains`。仅查询一个普通 UTF-8 本机文件，按大小写敏感的单行字面量匹配，返回匹配行及行号；不使用正则、不跟随文件增长。`--min-matches` 默认 1，允许 0；匹配不足时断言失败。
-
-`--max-results` 默认 100、上限 1000；`--max-bytes` 默认 10485760（10 MiB）、上限 104857600（100 MiB）。超限时报错。支持 `--timeout-ms`（默认 10000，上限 60000 毫秒）和 `--json`。
+`--file` 和 `--contains` 必填。按大小写敏感的单行字面量扫描一个 UTF-8 文件，返回匹配行、行号和匹配数。零匹配返回 0。`--max-results` 默认 100，`--max-bytes` 默认 10 MiB，超限时报错。
 
 ### mysql — MySQL 受限只读查询
 
 ```bash
-toolkit-cli mysql --config ./mysql-readonly.json --sql-file ./docs/examples/diagnostics/order.sql --params-file ./docs/examples/diagnostics/order-params.json --json
-toolkit-cli mysql --config ./mysql-readonly.json --sql-file ./docs/examples/diagnostics/order.sql --params-file ./docs/examples/diagnostics/order-params.json --assert-file ./docs/examples/diagnostics/mysql-order.json --max-rows 100 --json
+toolkit-cli mysql --host 127.0.0.1 --port 3306 --database orders --user orders_ro --password-env TOOLKIT_MYSQL_PASSWORD --sql 'SELECT order_no, status FROM orders WHERE order_no = ?' --params '["O-1001"]' --json
 ```
 
-必填 `--config`（连接配置 JSON）和 `--sql-file`（受限单条 SELECT 文件）。`--params-file` 接受 JSON 值数组，用于绑定 SQL 中的 `?` 参数；`--assert-file` 检查查询结果。`--max-rows` 默认 100、上限 1000；支持 `--timeout-ms`（默认 10000，上限 60000 毫秒）和 `--json`。
+主机、数据库、账号、密码环境变量名和 SQL 必填，端口默认 3306。`--params` 接收用于绑定 `?` 的 JSON 数组。使用仅具备 SELECT 权限的账号。TLS 默认校验证书，支持 `--ca-file`；`--no-tls` 仅供本机测试。零行返回 0，`--max-rows` 默认 100。
 
-使用仅具备 SELECT 权限的账号；密码从配置的 `passwordEnv` 指定环境变量读取，TLS 默认校验证书。SQL 拒绝写操作、`SELECT *`、多语句、注释、子查询等不支持的语法。配置示例、允许的 SQL 范围及隔离数据库准备步骤见 [诊断命令使用与验收](docs/examples/diagnostics/README.md)。
+三个命令均支持 `--timeout-ms`（默认 10000 毫秒，上限 60000）和 `--json`。完整订单例子与隔离数据库准备步骤见 [诊断命令使用与验收](docs/examples/diagnostics/README.md)。
 
 ### 代理
 
@@ -100,26 +92,9 @@ toolkit-cli ip --check-proxy --json           # JSON 增加 proxy 字段：{"use
 ## AI Agent 调用约定
 
 - stdout 只输出结果数据；错误与提示输出到 stderr
-- 诊断命令 `http`、`logs`、`mysql` 的退出码：0 通过、1 执行失败、2 参数或 SQL 策略无效、3 断言失败、130 中断
-- 诊断命令加 `--json` 后，成功或断言失败时 stdout 为单个 `{schemaVersion,command,ok,data,assertions}` 对象；执行失败时 stdout 为空，stderr 为错误对象
-- `ip` 保留成功退出码 0、失败退出码 1；`ip` 和 `port` 的 JSON 结果使用各自的数据结构，错误对象为 `{"error":"..."}`
-
-## 诊断命令
-
-`http`、`logs`、`mysql` 三个诊断命令相互独立，可按以下示例手动核对同一订单：
-
-```powershell
-toolkit-cli http --url 'http://127.0.0.1:8080/orders/O-1001' --assert-file ./docs/examples/diagnostics/http-order.json --json
-toolkit-cli logs --file ./docs/examples/diagnostics/orders.log --contains 'O-1001' --min-matches 1 --json
-toolkit-cli mysql --config ./mysql-readonly.json --sql-file ./docs/examples/diagnostics/order.sql --params-file ./docs/examples/diagnostics/order-params.json --assert-file ./docs/examples/diagnostics/mysql-order.json --json
-```
-
-每条命令后人工检查 `$LASTEXITCODE` 并传递订单号；没有自动编排或重试。
-诊断命令退出码：0 通过、1 执行失败、2 参数或 SQL 策略无效、3 断言失败、130 中断；`ip` 保留成功0、失败1。
-`--json` 成功/断言失败在 stdout 返回单个结果对象，执行失败 stdout 为空，错误始终在 stderr。
-根代理选项用于 IP/HTTP，HTTP 命令本地选项优先；日志/MySQL 不初始化 HTTP 代理。
-
-详细输入边界、断言格式、订单样例和隔离 MySQL 环境见 [诊断命令使用与验收](docs/examples/diagnostics/README.md)。
+- 诊断命令退出码为 0 执行完成、1 执行失败、2 参数或 SQL 策略无效、130 中断
+- 诊断命令使用 `--json` 时，成功输出单个 `{schemaVersion,command,ok,data,assertions}` 对象，`assertions` 为空数组。失败时 stdout 为空，stderr 输出错误对象
+- `ip` 和 `port` 使用各自的 JSON 结果结构，错误对象为 `{"error":"..."}`
 
 ## License
 
